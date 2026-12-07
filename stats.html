@@ -113,6 +113,12 @@
       var addDays = function (s, n) { var d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return iso(d); };
       var dayN = function (a, b) { return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5) + 1; };
       var showDate = function (s) { var p = s.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; };
+      var showWhen = function (iso) {
+        if (!iso) return '';
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return showDate(String(iso).slice(0, 10));
+        return d.toLocaleString('vi-VN', { hour12: false });
+      };
 
       // this browser belongs to the site owner now: stop counting its own visits
       try { localStorage.setItem('nt_owner', '1'); } catch (e) {}
@@ -126,23 +132,27 @@
           var d = daily[date] || (daily[date] = { date: date, views: 0, visitors: 0, secs: 0, seen: {} });
           d.views++; d.secs += r.seconds || 0;
           if (r.vid && !d.seen[r.vid]) { d.seen[r.vid] = 1; d.visitors++; }
-          var lk = date + '|' + (r.country || '') + '|' + (r.city || '');
-          var l = loc[lk] || (loc[lk] = { date: date, country: r.country || '', region: '', city: r.city || '', views: 0, visitors: 0, seen: {} });
+          var place = r.location || [r.city, r.country].filter(Boolean).join(', ');
+          var lk = place || ((r.country || '') + '|' + (r.city || ''));
+          var l = loc[lk] || (loc[lk] = { date: date, country: r.country || '', place: place, city: r.city || '', views: 0, visitors: 0, seen: {}, lastAt: '' });
           l.views++; if (r.vid && !l.seen[r.vid]) { l.seen[r.vid] = 1; l.visitors++; }
+          if (!l.lastAt || r.created_at > l.lastAt) { l.lastAt = r.created_at; l.date = date; }
           var ik = date + '|' + (r.ip || '');
-          var p = ip[ik] || (ip[ik] = { date: date, ipHash: r.ip || '', country: r.country || '', city: r.city || '', views: 0 });
+          var p = ip[ik] || (ip[ik] = { date: date, ipHash: r.ip || '', country: r.country || '', place: place, city: r.city || '', views: 0, firstAt: r.created_at, lastAt: r.created_at });
           p.views++;
+          if (r.created_at < p.firstAt) { p.firstAt = r.created_at; }
+          if (r.created_at > p.lastAt) { p.lastAt = r.created_at; p.date = date; p.place = place; }
           var path = r.path || '/';
-          var g = pages[path] || (pages[path] = { path: path, views: 0, secs: 0, visitors: 0, seen: {}, last: '' });
-          g.views++; g.secs += r.seconds || 0; if (date > g.last) g.last = date;
+          var g = pages[path] || (pages[path] = { path: path, views: 0, secs: 0, visitors: 0, seen: {}, last: '', lastAt: '' });
+          g.views++; g.secs += r.seconds || 0; if (!g.lastAt || r.created_at > g.lastAt) { g.lastAt = r.created_at; g.last = date; }
           if (r.vid && !g.seen[r.vid]) { g.seen[r.vid] = 1; g.visitors++; }
         });
         return {
           updatedAt: new Date().toISOString(),
           daily: Object.keys(daily).map(function (k) { var o = daily[k]; return { date: o.date, views: o.views, visitors: o.visitors, secs: o.secs }; }),
-          byLocation: Object.keys(loc).map(function (k) { var o = loc[k]; return { date: o.date, country: o.country, region: o.region, city: o.city, views: o.views, visitors: o.visitors }; }),
+          byLocation: Object.keys(loc).map(function (k) { var o = loc[k]; return { date: o.date, country: o.country, place: o.place, city: o.city, views: o.views, visitors: o.visitors, lastAt: o.lastAt }; }),
           byIp: Object.keys(ip).map(function (k) { return ip[k]; }),
-          byPage: Object.keys(pages).map(function (k) { var o = pages[k]; return { path: o.path, views: o.views, visitors: o.visitors, secs: o.secs, last: o.last }; })
+          byPage: Object.keys(pages).map(function (k) { var o = pages[k]; return { path: o.path, views: o.views, visitors: o.visitors, secs: o.secs, last: o.last, lastAt: o.lastAt }; })
         };
       }
 
@@ -227,16 +237,15 @@
         if (mode === 'loc') {
           var g = {};
           loc.forEach(function (r) {
-            var k = r.country + '|' + r.city, o = g[k] || (g[k] = { cc: r.country, city: r.city, region: r.region, v: 0, u: 0, last: '' });
-            o.v += r.views; o.u += r.visitors; if (r.date > o.last) o.last = r.date;
+            var k = r.place || (r.country + '|' + r.city), o = g[k] || (g[k] = { cc: r.country, place: r.place, city: r.city, v: 0, u: 0, lastAt: '' });
+            o.v += r.views; o.u += r.visitors; if (r.lastAt > o.lastAt) o.lastAt = r.lastAt;
           });
           rows = Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.v - a.v; });
           head = '<tr><th>Địa điểm</th><th class="n">Lượt xem</th><th class="n">Lượt khách</th><th class="n">Gần nhất</th></tr>';
           var top = rows.length ? rows[0].v : 1;
           rows = rows.map(function (o) {
-            var country = names ? (names.of(o.cc) || o.cc) : o.cc;
-            return '<tr><td><span class="flag">' + flag(o.cc) + '</span><b>' + (o.city || '-') + '</b>, ' + country + '<span class="share" style="width:' + Math.max(3, o.v / top * 100) + '%"></span></td>' +
-              '<td class="n">' + fmt(o.v) + '</td><td class="n">' + fmt(o.u) + '</td><td class="n">' + showDate(o.last) + '</td></tr>';
+            return '<tr><td><span class="flag">' + flag(o.cc) + '</span><b>' + (o.place || o.city || '-') + '</b><span class="share" style="width:' + Math.max(3, o.v / top * 100) + '%"></span></td>' +
+              '<td class="n">' + fmt(o.v) + '</td><td class="n">' + fmt(o.u) + '</td><td class="n">' + showWhen(o.lastAt) + '</td></tr>';
           });
         } else if (mode === 'page') {
           var pages = (data.byPage || []).filter(function (r) { return r.last >= f && r.last <= t; });
@@ -247,19 +256,19 @@
             var name = pageNames[o.path] || o.path;
             var avg = o.views ? Math.round(o.secs / o.views) : 0;
             return '<tr><td><b>' + name + '</b><span class="share" style="width:' + Math.max(3, o.views / topP * 100) + '%"></span></td>' +
-              '<td class="n">' + fmt(o.views) + '</td><td class="n">' + fmt(o.visitors) + '</td><td class="n">' + fmt(avg) + '</td><td class="n">' + showDate(o.last) + '</td></tr>';
+              '<td class="n">' + fmt(o.views) + '</td><td class="n">' + fmt(o.visitors) + '</td><td class="n">' + fmt(avg) + '</td><td class="n">' + showWhen(o.lastAt) + '</td></tr>';
           });
         } else {
           var gi = {};
           ip.forEach(function (r) {
-            var o = gi[r.ipHash] || (gi[r.ipHash] = { h: r.ipHash, cc: r.country, city: r.city, v: 0, first: r.date, last: r.date });
-            o.v += r.views; if (r.date < o.first) o.first = r.date; if (r.date > o.last) o.last = r.date;
+            var o = gi[r.ipHash] || (gi[r.ipHash] = { h: r.ipHash, cc: r.country, place: r.place, v: 0, firstAt: r.firstAt, lastAt: r.lastAt });
+            o.v += r.views; if (r.firstAt < o.firstAt) o.firstAt = r.firstAt; if (r.lastAt > o.lastAt) { o.lastAt = r.lastAt; o.place = r.place; }
           });
           rows = Object.keys(gi).map(function (k) { return gi[k]; }).sort(function (a, b) { return b.v - a.v; });
           head = '<tr><th>Địa chỉ IP</th><th>Địa điểm</th><th class="n">Lượt xem</th><th class="n">Lần đầu</th><th class="n">Gần nhất</th></tr>';
           rows = rows.map(function (o) {
-            return '<tr><td class="mono">' + (o.h || '-') + '</td><td><span class="flag">' + flag(o.cc) + '</span>' + (o.city || '-') + '</td>' +
-              '<td class="n">' + fmt(o.v) + '</td><td class="n">' + showDate(o.first) + '</td><td class="n">' + showDate(o.last) + '</td></tr>';
+            return '<tr><td class="mono">' + (o.h || '-') + '</td><td><span class="flag">' + flag(o.cc) + '</span>' + (o.place || '-') + '</td>' +
+              '<td class="n">' + fmt(o.v) + '</td><td class="n">' + showWhen(o.firstAt) + '</td><td class="n">' + showWhen(o.lastAt) + '</td></tr>';
           });
         }
         $('#tbl').innerHTML = rows.length ? head + rows.join('') : '<tr><td class="empty">Chưa có dữ liệu trong khoảng thời gian này.</td></tr>';

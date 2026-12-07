@@ -70,6 +70,9 @@
     fetch("https://ipwho.is/").then(function (r) { return r.json(); }).then(function (body) {
       if (!body || body.success === false) return record({ ip: null, location: null, country: null, city: null });
       var bits = [body.city, body.region, body.country].filter(Boolean);
+      var lat = typeof body.latitude === "number" ? body.latitude.toFixed(4) : "";
+      var lon = typeof body.longitude === "number" ? body.longitude.toFixed(4) : "";
+      if (lat && lon) bits.push(lat + ", " + lon);
       record({
         ip: typeof body.ip === "string" ? body.ip : null,
         location: bits.join(", ") || null,
