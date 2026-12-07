@@ -117,7 +117,8 @@
         if (!iso) return '';
         var d = new Date(iso);
         if (isNaN(d.getTime())) return showDate(String(iso).slice(0, 10));
-        return d.toLocaleString('vi-VN', { hour12: false });
+        var p = function (n) { return String(n).padStart(2, '0'); };
+        return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
       };
 
       // this browser belongs to the site owner now: stop counting its own visits
