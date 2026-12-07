@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fff1e8">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <title>Những người Tin hay trò chuyện cùng · Nhà của Tin</title>
+  <meta name="description" content="Những triết gia, nhà văn, họa sĩ truyện tranh và bộ phim mà Tin hay nhắc tới trong Nhàn Thoại.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500..700&family=Lora:ital,wght@0,400;0,500;1,400&family=Patrick+Hand&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=68">
+</head>
+<body class="home people-page">
+
+  <header class="nav">
+    <div class="container">
+      <div class="nav-inner">
+        <a class="brand" href="index.html"><span class="brand-mark"></span>Nhà của Tin</a>
+        <nav class="nav-links">
+          <a href="index.html#hanh-trinh">Hành trình</a>
+          <a href="index.html#sach">Quyển sách</a>
+          <a href="people.html" aria-current="page">Những người bạn</a>
+          <a href="index.html#kham-pha">Khám phá</a>
+          <a href="index.html#gia-tri">Giá trị</a>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="pp">
+      <div class="container">
+        <div class="section-head center pp-head">
+          <p class="eyebrow">Khám phá</p>
+          <h1>Những người Tin hay trò chuyện cùng</h1>
+          <p class="pp-hint">càng gần mặt trời, Tin càng nhắc nhiều · màu theo cách họ gặp Tin</p>
+        </div>
+
+        <div class="pp-tools">
+          <div class="people-key" role="group" aria-label="Lọc theo nhóm">
+            <button type="button" class="on" data-g="">tất cả</button>
+            <button type="button" data-g="philo" style="--k:#c03622">triết gia</button>
+            <button type="button" data-g="writer" style="--k:#a02d66">nhà văn</button>
+            <button type="button" data-g="manga" style="--k:#6333b0">họa sĩ truyện tranh</button>
+            <button type="button" data-g="film" style="--k:#1873a3">phim ảnh</button>
+          </div>
+          <label class="pp-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+            <input type="search" id="ppFind" placeholder="Tìm một cái tên…" autocomplete="off" aria-label="Tìm một cái tên">
+          </label>
+        </div>
+
+          <p class="pp-count" id="ppCount" aria-live="polite"></p>
+
+        <div class="sunrise sunrise-lg" id="people">
+          <div class="sunrise-sky" aria-hidden="true">
+            <span class="sunrise-rays"></span>
+            <img src="assets/icons/sun.png?v=2" alt="">
+            <b>Tin</b>
+          </div>
+        </div>
+
+        <p class="pp-back"><a class="btn btn-ghost" href="index.html">← Về nhà của Tin</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="brand"><span class="brand-mark"></span>Nhà của Tin</div>
+      <p>Xây cùng với sự yêu thương của gia đình · Nguyễn Hồng Phúc (Tin) · 1991 – 2025</p>
+    </div>
+  </footer>
+
+  <script src="track.js?v=2"></script>
+  <script>
+    // people as a sunrise: Tin's sun on top, names in widening rings below, nearest = mentioned most
+    (function () {
+      const box = document.getElementById('people');
+      const find = document.getElementById('ppFind');
+      const count = document.getElementById('ppCount');
+      const keys = document.querySelectorAll('.people-key button');
+      const hue = { philo: '#c03622', writer: '#a02d66', manga: '#6333b0', film: '#1873a3' };
+      const tiers = [
+        { pick: d => d.n >= 8, label: 'Tin nhắc nhiều nhất · từ 8 lần' },
+        { pick: d => d.n >= 4 && d.n < 8, label: 'hay ghé qua · 4 đến 7 lần' },
+        { pick: d => d.n >= 2 && d.n < 4, label: 'vài lần trò chuyện · 2 đến 3 lần' },
+        { pick: d => d.n === 1, label: 'gặp một lần' }
+      ];
+      const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase();
+      let people = [], group = '';
+
+      function apply() {
+        const want = fold(find.value.trim());
+        let shown = 0;
+        people.forEach(p => {
+          const on = (!group || p.g === group) && (!want || p.key.includes(want));
+          p.el.classList.toggle('off', !on);
+          if (on) shown++;
+        });
+        box.classList.toggle('filtered', !!(group || want));
+        count.textContent = group || want ? shown + ' / ' + people.length + ' người' : people.length + ' người Tin nhắc tới trong sách';
+      }
+
+      fetch('data/people.json?v=2').then(r => r.json()).then(list => {
+        const data = list.slice().sort((a, b) => b.n - a.n || a.t.localeCompare(b.t, 'vi'));
+        tiers.forEach((tier, i) => {
+          const ring = document.createElement('div');
+          ring.className = 'sunrise-row t' + (i + 1);
+          const cap = document.createElement('p');
+          cap.className = 'sunrise-cap';
+          cap.textContent = tier.label;
+          ring.appendChild(cap);
+          data.filter(tier.pick).forEach((d, j) => {
+            const a = document.createElement('a');
+            a.className = 'person';
+            a.href = 'read.html?q=' + encodeURIComponent(d.q);
+            a.dataset.g = d.g;
+            a.style.setProperty('--c', hue[d.g] || '#c03622');
+            a.style.setProperty('--d', (i * 160 + j * 18) + 'ms');
+            a.title = d.t + ' · ' + d.n + ' lần trong sách';
+            a.innerHTML = '<span></span>' + (i < 2 ? '<i>' + d.n + '</i>' : '');
+            a.firstChild.textContent = d.t;
+            ring.appendChild(a);
+            people.push({ el: a, g: d.g, key: fold(d.t) });
+          });
+          box.appendChild(ring);
+        });
+        apply();
+      });
+
+      keys.forEach(b => b.addEventListener('click', () => {
+        keys.forEach(k => k.classList.toggle('on', k === b));
+        group = b.dataset.g;
+        apply();
+      }));
+      find.addEventListener('input', apply);
+    })();
+  </script>
+</body>
+</html>

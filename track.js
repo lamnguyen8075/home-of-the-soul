@@ -1,25 +1,85 @@
-/* Đếm lượt xem trang. Chỉ gửi khi stats-config.js có địa chỉ API; tôn trọng "Do Not Track". */
+/* Ghi mỗi lượt xem vào Supabase (cùng dự án với daddy-gallery): trang, thời gian đọc, IP, nơi ở. */
 (function () {
-  var C = window.NT_STATS || {};
-  if (!C.api) return;
+  fetch("config.json").then(function (r) { return r.ok ? r.json() : null; }).then(function (cfg) {
+    if (!cfg || !cfg.url || !cfg.key) return;
+    start(cfg);
+  }).catch(function () {});
+
+  function start(cfg) {
   try {
     if (navigator.doNotTrack === "1" || window.doNotTrack === "1") return;
-    if (localStorage.getItem("nt_owner")) return;                       // máy của chủ trang (đã mở trang thống kê)
+    if (localStorage.getItem("nt_owner")) return;
     if (/^(localhost|127\.|\[::1\])/.test(location.hostname) && !/[?&]track=1/.test(location.search)) return;
+
     var rnd = function () { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); };
     var vid = localStorage.getItem("nt_vid");
     if (!vid) { vid = rnd(); localStorage.setItem("nt_vid", vid); }
-    var sid = sessionStorage.getItem("nt_sid");
-    if (!sid) { sid = rnd(); sessionStorage.setItem("nt_sid", sid); }
     var ref = "";
     try { ref = document.referrer ? new URL(document.referrer).hostname : ""; } catch (e) {}
     if (ref === location.hostname) ref = "";
-    var body = JSON.stringify({
-      t: Date.now(), path: location.pathname, ref: ref, vid: vid, sid: sid,
-      lang: navigator.language || "", tz: (Intl.DateTimeFormat().resolvedOptions().timeZone || ""), w: screen.width || 0
-    });
-    var url = C.api.replace(/\/$/, "") + "/collect";
-    if (navigator.sendBeacon && navigator.sendBeacon(url, new Blob([body], { type: "text/plain" }))) return;
-    fetch(url, { method: "POST", body: body, headers: { "Content-Type": "text/plain" }, keepalive: true, mode: "cors" }).catch(function () {});
+
+    var base = cfg.url.replace(/\/$/, "") + "/rest/v1/tin_luot_xem";
+    var headers = {
+      apikey: cfg.key,
+      Authorization: "Bearer " + cfg.key,
+      "Content-Type": "application/json"
+    };
+    var rowId = null;
+    var started = Date.now();
+    var sent = false;
+
+    function seconds() { return Math.max(0, Math.min(7200, Math.round((Date.now() - started) / 1000))); }
+
+    function saveTime() {
+      if (!rowId || sent) return;
+      sent = true;
+      fetch(base + "?id=eq." + rowId, {
+        method: "PATCH",
+        headers: headers,
+        body: JSON.stringify({ seconds: seconds() }),
+        keepalive: true,
+        mode: "cors"
+      }).catch(function () {});
+    }
+
+    function record(place) {
+      fetch(base, {
+        method: "POST",
+        headers: Object.assign({ Prefer: "return=representation" }, headers),
+        body: JSON.stringify({
+          path: (function () {
+            var p = location.pathname || "/";
+            var name = p.split("/").filter(Boolean).pop() || "";
+            if (!name || name === "index.html") return "/";
+            return "/" + name;
+          })(),
+          ref: ref || null,
+          vid: vid,
+          seconds: 0,
+          ip: place.ip,
+          location: place.location,
+          country: place.country,
+          city: place.city
+        }),
+        mode: "cors"
+      }).then(function (r) { return r.ok ? r.json() : null; }).then(function (rows) {
+        if (rows && rows[0]) rowId = rows[0].id;
+      }).catch(function () {});
+    }
+
+    fetch("https://ipwho.is/").then(function (r) { return r.json(); }).then(function (body) {
+      if (!body || body.success === false) return record({ ip: null, location: null, country: null, city: null });
+      var bits = [body.city, body.region, body.country].filter(Boolean);
+      record({
+        ip: typeof body.ip === "string" ? body.ip : null,
+        location: bits.join(", ") || null,
+        country: body.country_code || null,
+        city: body.city || null
+      });
+    }).catch(function () { record({ ip: null, location: null, country: null, city: null }); });
+
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") saveTime(); });
+    window.addEventListener("pagehide", saveTime);
   } catch (e) {}
+  }
 })();

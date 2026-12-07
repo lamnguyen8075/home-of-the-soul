@@ -12,7 +12,7 @@ const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
 };
-const PDF_URL = "assets/Nhan-Thoai-Nguyen-Hong-Phuc.pdf";
+const PDF_URL = "assets/Nhan-Thoai-Nguyen-Hong-Phuc.pdf?v=6";
 const DL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
 
 /* ---------- remember where each reader stopped (kept only in their own browser) ---------- */
@@ -41,7 +41,7 @@ const sectionTitle = (s) => s.id === "open" ? "Mở đầu" : s.id === "end" ? "
 const entryRange = (e) => !e ? "" : e[0] === e[1] ? `Mục ${e[0]}` : `Mục ${e[0]}–${e[1]}`;
 
 async function loadSection(id) {
-  if (!cache[id]) cache[id] = fetch(`data/${id}.json`).then((r) => r.json()).then((d) => d.pages);
+  if (!cache[id]) cache[id] = fetch(`data/${id}.json?v=11`).then((r) => r.json()).then((d) => d.pages);
   return cache[id];
 }
 
@@ -64,7 +64,10 @@ function init() {
     const det = el("details", "toc-sec");
     const first = PAGES.findIndex((p) => p.sec === s);
     const thumb = `<span class="thumb-ph">${s.label.length < 5 ? s.label : "✦"}</span>`;
-    det.innerHTML = `<summary>${thumb}<span><b>${sectionTitle(s)}</b><small>${s.entries ? entryRange(s.entries) + " · " : ""}${s.pages.length} trang</small></span></summary>`;
+    const small = s.id === "end"
+      ? "những dòng Tin viết được"
+      : `${s.entries ? entryRange(s.entries) + " · " : ""}${s.pages.length} trang`;
+    det.innerHTML = `<summary>${thumb}<span><b>${sectionTitle(s)}</b><small>${small}</small></span></summary>`;
     s.pages.forEach((m, i) => {
       const idx = first + i;
       if (m.heads && m.heads.length) {
@@ -91,9 +94,32 @@ function renderBlock(b) {
   switch (b.t) {
     case "n": return `<h2 class="entry-no" id="e${b.x}"><span>${b.x}</span></h2>`;
     case "q": return `<blockquote class="bq"><p>${esc(b.x)}</p>${b.s ? `<cite>${esc(b.s)}</cite>` : ""}</blockquote>`;
-    case "l": return `<p class="ln">${esc(b.x)}</p>`;
+    case "l": return `<p class="ln${b.x === "HẾT" ? " end-mark" : ""}">${esc(b.x)}</p>`;
     default:  return `<p>${esc(b.x)}</p>`;
   }
+}
+
+function renderKeep() {
+  return `<aside class="book-keep" aria-label="Lời của gia đình">
+    <img class="keep-sun" src="assets/icons/sun.png?v=2" alt="">
+    <p class="keep-said">Tin viết tới đây.</p>
+    <p class="keep-hold">Gia đình giữ những dòng này như một hạt giống. Nhàn Thoại vẫn ở đây, để mọi người còn đọc, còn cười với cách Tin chém gió, và còn mang theo những điều anh ấy đã bắt đầu.</p>
+    <p class="keep-grow">Giá trị của Nhàn Thoại sẽ còn lớn lên.</p>
+    <div class="keep-acts">
+      <a class="btn btn-primary" href="index.html">Về nhà của Tin</a>
+      <button class="btn btn-ghost" type="button" data-keep="random">Mở một trang bất kỳ</button>
+      <button class="btn btn-ghost" type="button" data-keep="start">Đọc lại từ đầu</button>
+    </div>
+  </aside>`;
+}
+
+function bindKeep(root) {
+  root.querySelectorAll("[data-keep]").forEach((b) => {
+    b.addEventListener("click", () => {
+      if (b.dataset.keep === "start") go(1);
+      else if (b.dataset.keep === "random") go(1 + Math.floor(Math.random() * Math.max(1, PAGES.length - 1)));
+    });
+  });
 }
 
 function renderCover() {
@@ -127,11 +153,16 @@ async function htmlForPage(idx) {
   let html = "";
   if (pg.i === 0) {
     const imgs = s.images.map((im) => `<figure class="interlude"><img src="${im.src}" alt="" loading="lazy">${im.cap ? `<figcaption>${esc(im.cap)}</figcaption>` : ""}</figure>`).join("");
-    html += `<header class="section-open"><p class="eyebrow">${s.id === "open" || s.id === "end" ? "" : "Phần"}</p><h1>${s.id === "open" ? "Mở đầu" : s.id === "end" ? "Cuối sách" : s.label}</h1><div class="ornament"></div>${imgs}</header>`;
+    if (s.id === "end") {
+      html += `<header class="section-open end-open"><p class="eyebrow">những dòng Tin viết được</p><h1>Cuối sách</h1><p class="end-note">Tin viết những dòng này như vẫn đang trò chuyện. Gia đình giữ chúng ở đây, để mọi người còn đọc tiếp.</p><div class="ornament"></div>${imgs}</header>`;
+    } else {
+      html += `<header class="section-open"><p class="eyebrow">${s.id === "open" ? "" : "Phần"}</p><h1>${s.id === "open" ? "Mở đầu" : s.label}</h1><div class="ornament"></div>${imgs}</header>`;
+    }
   } else {
     html += `<p class="running">${sectionTitle(s)}${pg.meta.cont ? ` · Mục ${pg.meta.cont} (tiếp)` : ""}</p>`;
   }
   html += `<div class="prose">${blocks.map(renderBlock).join("")}</div>`;
+  if (s.id === "end" && pg.i === s.pages.length - 1) html += renderKeep();
   return html;
 }
 
@@ -147,7 +178,9 @@ function bindCover(root) {
 }
 function updateChrome() {
   $("#prev").disabled = current === 0;
-  $("#next").disabled = current === PAGES.length - 1;
+  const last = current === PAGES.length - 1;
+  $("#next").disabled = false;
+  $("#next").textContent = last ? "Về nhà của Tin →" : "Trang sau →";
   $("#pos").textContent = current === 0 ? "" : `Trang ${current} / ${PAGES.length - 1}`;
   syncToc();
   try { history.replaceState(null, "", "#p" + current); } catch (e) {}
@@ -176,6 +209,7 @@ async function mountPage(idx, where, gen = streamGen) {
       stream.appendChild(art);
     }
     bindCover(art);
+    bindKeep(art);
     return art;
   })();
   try { return await inflight[idx]; }
@@ -277,7 +311,10 @@ async function go(idx, anchor, frac) {
 
 /* ---------- controls ---------- */
 $("#prev").onclick = () => go(current - 1);
-$("#next").onclick = () => go(current + 1);
+$("#next").onclick = () => {
+  if (current === PAGES.length - 1) location.href = "index.html";
+  else go(current + 1);
+};
 $("#menuBtn").onclick = () => $("#toc").classList.toggle("open");
 $("#closeToc").onclick = () => $("#toc").classList.remove("open");
 $("#jump").onsubmit = (e) => {
@@ -368,14 +405,14 @@ async function runSearch() {
     li.onclick = () => { closeSearch(); go(r.g); };
     out.appendChild(li);
   }
-  $("#searchMeta").textContent = n ? `Tìm thấy ${n} đoạn${n > shown ? ` — hiển thị ${shown} đoạn đầu` : ""}` : "Không tìm thấy.";
+  $("#searchMeta").textContent = n ? `Tìm thấy ${n} đoạn${n > shown ? ` · hiển thị ${shown} đoạn đầu` : ""}` : "Không tìm thấy.";
 }
 
 /* ---------- boot ---------- */
 (async function () {
   applyTheme(store.get("theme") || "light");
   applySize();
-  BOOK = await (await fetch("data/book.json")).json();
+  BOOK = await (await fetch("data/book.json?v=11")).json();
   init();
   const h = location.hash.match(/^#p(\d+)$/);
   const q = new URLSearchParams(location.search).get("q");

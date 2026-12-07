@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#fff1e8">
-  <title>Thống kê — Nhà của Tin</title>
+  <title>Thống kê · Nhà của Tin</title>
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=30">
+  <link rel="stylesheet" href="styles.css?v=32">
   <style>
     .st { width: min(1080px, 94vw); margin: 0 auto; padding: calc(24px + env(safe-area-inset-top)) 0 4rem; }
     .st-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.6rem; }
@@ -80,7 +80,7 @@
         <div class="kpi"><b id="kViews">0</b><span>Lượt xem</span></div>
         <div class="kpi"><b id="kVis">0</b><span>Lượt khách</span></div>
         <div class="kpi"><b id="kLoc">0</b><span>Địa điểm</span></div>
-        <div class="kpi"><b id="kAvg">0</b><span>Lượt xem / ngày</span></div>
+        <div class="kpi"><b id="kAvg">0</b><span>Giây đọc / lượt</span></div>
       </div>
 
       <div class="chart" id="chart" aria-label="Lượt xem theo ngày"></div>
@@ -88,24 +88,25 @@
 
       <div class="tabs">
         <button class="pill" id="tabLoc" aria-pressed="true">Theo địa điểm</button>
+        <button class="pill" id="tabPage" aria-pressed="false">Theo trang</button>
         <button class="pill" id="tabIp" aria-pressed="false">Theo địa chỉ IP</button>
       </div>
       <div class="tbl-wrap"><table id="tbl"></table></div>
 
       <p class="note">
-        “Lượt khách” là tổng số khách riêng biệt của từng ngày. Địa chỉ IP luôn được băm (mã hóa một chiều), không lưu IP gốc.
+        “Lượt khách” là số máy khác nhau trong từng ngày. Thời gian đọc tính từ lúc mở trang đến lúc rời trang.
         Mở trang này một lần là máy của bạn sẽ không bị tính vào lượt xem nữa.
       </p>
     </section>
   </main>
 
-  <script src="stats-config.js"></script>
   <script>
     (function () {
       var $ = function (s) { return document.querySelector(s); };
-      var C = window.NT_STATS || {};
+      var cfg = {};
       var fmt = function (n) { return Math.round(n).toLocaleString('vi-VN'); };
       var data = null, mode = 'loc';
+      var pageNames = { '/': 'Trang chủ', '/index.html': 'Trang chủ', '/read.html': 'Đọc sách', '/people.html': 'Những người bạn' };
       var names; try { names = new Intl.DisplayNames(['vi'], { type: 'region' }); } catch (e) { names = null; }
       var flag = function (cc) { return cc && cc.length === 2 ? String.fromCodePoint.apply(null, cc.toUpperCase().split('').map(function (c) { return 127397 + c.charCodeAt(0); })) : '🌐'; };
       var iso = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -116,14 +117,51 @@
       // this browser belongs to the site owner now: stop counting its own visits
       try { localStorage.setItem('nt_owner', '1'); } catch (e) {}
 
+      function dayOf(isoTime) { return String(isoTime || '').slice(0, 10); }
+      function foldRows(rows) {
+        var daily = {}, loc = {}, ip = {}, pages = {};
+        (rows || []).forEach(function (r) {
+          var date = dayOf(r.created_at);
+          if (!date) return;
+          var d = daily[date] || (daily[date] = { date: date, views: 0, visitors: 0, secs: 0, seen: {} });
+          d.views++; d.secs += r.seconds || 0;
+          if (r.vid && !d.seen[r.vid]) { d.seen[r.vid] = 1; d.visitors++; }
+          var lk = date + '|' + (r.country || '') + '|' + (r.city || '');
+          var l = loc[lk] || (loc[lk] = { date: date, country: r.country || '', region: '', city: r.city || '', views: 0, visitors: 0, seen: {} });
+          l.views++; if (r.vid && !l.seen[r.vid]) { l.seen[r.vid] = 1; l.visitors++; }
+          var ik = date + '|' + (r.ip || '');
+          var p = ip[ik] || (ip[ik] = { date: date, ipHash: r.ip || '', country: r.country || '', city: r.city || '', views: 0 });
+          p.views++;
+          var path = r.path || '/';
+          var g = pages[path] || (pages[path] = { path: path, views: 0, secs: 0, visitors: 0, seen: {}, last: '' });
+          g.views++; g.secs += r.seconds || 0; if (date > g.last) g.last = date;
+          if (r.vid && !g.seen[r.vid]) { g.seen[r.vid] = 1; g.visitors++; }
+        });
+        return {
+          updatedAt: new Date().toISOString(),
+          daily: Object.keys(daily).map(function (k) { var o = daily[k]; return { date: o.date, views: o.views, visitors: o.visitors, secs: o.secs }; }),
+          byLocation: Object.keys(loc).map(function (k) { var o = loc[k]; return { date: o.date, country: o.country, region: o.region, city: o.city, views: o.views, visitors: o.visitors }; }),
+          byIp: Object.keys(ip).map(function (k) { return ip[k]; }),
+          byPage: Object.keys(pages).map(function (k) { var o = pages[k]; return { path: o.path, views: o.views, visitors: o.visitors, secs: o.secs, last: o.last }; })
+        };
+      }
+
       function load() {
         $('#src').textContent = 'Đang tải…';
         var url = 'data/stats.json';
         var req;
-        if (C.api) {
+        if (cfg.url && cfg.key) {
+          var since = new Date(Date.now() - 400 * 864e5).toISOString();
+          req = fetch(cfg.url.replace(/\/$/, '') + '/rest/v1/tin_luot_xem?select=path,vid,seconds,ip,location,country,city,created_at&created_at=gte.' + since + '&order=created_at.desc&limit=5000', {
+            headers: { apikey: cfg.key, Authorization: 'Bearer ' + cfg.key }
+          }).then(function (r) {
+            if (!r.ok) throw new Error('Chưa có bảng tin_luot_xem. Chạy file supabase/tin_luot_xem.sql trong Supabase.');
+            return r.json();
+          }).then(foldRows);
+        } else if (cfg.api) {
           var key = null; try { key = localStorage.getItem('nt_key'); } catch (e) {}
           if (!key) { key = prompt('Nhập khóa xem thống kê:'); if (key) try { localStorage.setItem('nt_key', key); } catch (e) {} }
-          req = fetch(C.api.replace(/\/$/, '') + '/stats', { headers: { 'x-stats-key': key || '' } }).then(function (r) {
+          req = fetch(cfg.api.replace(/\/$/, '') + '/stats', { headers: { 'x-stats-key': key || '' } }).then(function (r) {
             if (r.status === 401 || r.status === 403) { try { localStorage.removeItem('nt_key'); } catch (e) {} throw new Error('Khóa không đúng'); }
             return r.json();
           });
@@ -132,7 +170,7 @@
         }
         req.then(function (d) {
           data = d;
-          $('#src').textContent = (C.api ? 'Nguồn: máy chủ thống kê' : 'Nguồn: data/stats.json') +
+          $('#src').textContent = (cfg.url ? 'Nguồn: Supabase · tin_luot_xem' : cfg.api ? 'Nguồn: máy chủ thống kê' : 'Nguồn: data/stats.json') +
             (d.updatedAt ? ' · cập nhật ' + new Date(d.updatedAt).toLocaleString('vi-VN') : '');
           var days = (d.daily || []).map(function (x) { return x.date; }).sort();
           var last = days.length ? days[days.length - 1] : iso(new Date());
@@ -162,10 +200,12 @@
         var ip = (data.byIp || []).filter(function (r) { return inRange(r, f, t); });
         var views = daily.reduce(function (s, r) { return s + r.views; }, 0);
         var vis = daily.reduce(function (s, r) { return s + r.visitors; }, 0);
+        var secs = daily.reduce(function (s, r) { return s + (r.secs || 0); }, 0);
         var span = dayN(f, t);
         var places = {}; loc.forEach(function (r) { places[r.country + '|' + r.city] = 1; });
         $('#kViews').textContent = fmt(views); $('#kVis').textContent = fmt(vis);
-        $('#kLoc').textContent = fmt(Object.keys(places).length); $('#kAvg').textContent = span ? (views / span).toFixed(views / span < 10 ? 1 : 0) : '0';
+        $('#kLoc').textContent = fmt(Object.keys(places).length);
+        $('#kAvg').textContent = views ? fmt(secs / views) : '0';
 
         // chart: one bar per day (or per month when the range is long)
         var map = {}; daily.forEach(function (r) { map[r.date] = r.views; });
@@ -195,8 +235,19 @@
           var top = rows.length ? rows[0].v : 1;
           rows = rows.map(function (o) {
             var country = names ? (names.of(o.cc) || o.cc) : o.cc;
-            return '<tr><td><span class="flag">' + flag(o.cc) + '</span><b>' + (o.city || '—') + '</b>, ' + country + '<span class="share" style="width:' + Math.max(3, o.v / top * 100) + '%"></span></td>' +
+            return '<tr><td><span class="flag">' + flag(o.cc) + '</span><b>' + (o.city || '-') + '</b>, ' + country + '<span class="share" style="width:' + Math.max(3, o.v / top * 100) + '%"></span></td>' +
               '<td class="n">' + fmt(o.v) + '</td><td class="n">' + fmt(o.u) + '</td><td class="n">' + showDate(o.last) + '</td></tr>';
+          });
+        } else if (mode === 'page') {
+          var pages = (data.byPage || []).filter(function (r) { return r.last >= f && r.last <= t; });
+          pages.sort(function (a, b) { return b.views - a.views; });
+          head = '<tr><th>Trang</th><th class="n">Lượt xem</th><th class="n">Lượt khách</th><th class="n">Giây đọc</th><th class="n">Gần nhất</th></tr>';
+          var topP = pages.length ? pages[0].views : 1;
+          rows = pages.map(function (o) {
+            var name = pageNames[o.path] || o.path;
+            var avg = o.views ? Math.round(o.secs / o.views) : 0;
+            return '<tr><td><b>' + name + '</b><span class="share" style="width:' + Math.max(3, o.views / topP * 100) + '%"></span></td>' +
+              '<td class="n">' + fmt(o.views) + '</td><td class="n">' + fmt(o.visitors) + '</td><td class="n">' + fmt(avg) + '</td><td class="n">' + showDate(o.last) + '</td></tr>';
           });
         } else {
           var gi = {};
@@ -205,9 +256,9 @@
             o.v += r.views; if (r.date < o.first) o.first = r.date; if (r.date > o.last) o.last = r.date;
           });
           rows = Object.keys(gi).map(function (k) { return gi[k]; }).sort(function (a, b) { return b.v - a.v; });
-          head = '<tr><th>Địa chỉ IP (đã băm)</th><th>Địa điểm</th><th class="n">Lượt xem</th><th class="n">Lần đầu</th><th class="n">Gần nhất</th></tr>';
+          head = '<tr><th>Địa chỉ IP</th><th>Địa điểm</th><th class="n">Lượt xem</th><th class="n">Lần đầu</th><th class="n">Gần nhất</th></tr>';
           rows = rows.map(function (o) {
-            return '<tr><td class="mono">' + (o.h || '').slice(0, 12) + '</td><td><span class="flag">' + flag(o.cc) + '</span>' + (o.city || '—') + '</td>' +
+            return '<tr><td class="mono">' + (o.h || '-') + '</td><td><span class="flag">' + flag(o.cc) + '</span>' + (o.city || '-') + '</td>' +
               '<td class="n">' + fmt(o.v) + '</td><td class="n">' + showDate(o.first) + '</td><td class="n">' + showDate(o.last) + '</td></tr>';
           });
         }
@@ -216,9 +267,18 @@
 
       document.querySelectorAll('#range .pill[data-d]').forEach(function (b) { b.onclick = function () { preset(+b.dataset.d); }; });
       ['#from', '#to'].forEach(function (s) { $(s).onchange = function () { document.querySelectorAll('#range .pill[data-d]').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); }); render(); }; });
-      $('#tabLoc').onclick = function () { mode = 'loc'; $('#tabLoc').setAttribute('aria-pressed', 'true'); $('#tabIp').setAttribute('aria-pressed', 'false'); render(); };
-      $('#tabIp').onclick = function () { mode = 'ip'; $('#tabIp').setAttribute('aria-pressed', 'true'); $('#tabLoc').setAttribute('aria-pressed', 'false'); render(); };
-      load();
+      function tab(name) {
+        mode = name;
+        ['tabLoc', 'tabPage', 'tabIp'].forEach(function (id) { $('#' + id).setAttribute('aria-pressed', String(id === 'tab' + name.charAt(0).toUpperCase() + name.slice(1))); });
+        render();
+      }
+      $('#tabLoc').onclick = function () { tab('loc'); };
+      $('#tabPage').onclick = function () { tab('page'); };
+      $('#tabIp').onclick = function () { tab('ip'); };
+      fetch("config.json").then(function (r) { return r.ok ? r.json() : {}; }).then(function (body) {
+        cfg = body || {};
+        load();
+      }).catch(function () { load(); });
     })();
   </script>
 </body>
