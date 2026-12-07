@@ -22,8 +22,9 @@ os.makedirs(f"{ROOT}/assets/img", exist_ok=True)
 for i in range(1, 9):
     src = f"{HERE}/image{i}.jpeg"
     dst = f"{ROOT}/assets/img/p{i}.jpg"
-    subprocess.run(["sips", "-Z", "1400", "-s", "format", "jpeg", "-s", "formatOptions", "72", src, "--out", dst],
-                   check=True, stdout=subprocess.DEVNULL)
+    if os.path.exists(src):
+        subprocess.run(["sips", "-Z", "1400", "-s", "format", "jpeg", "-s", "formatOptions", "72", src, "--out", dst],
+                       check=True, stdout=subprocess.DEVNULL)
 
 # ---- block classification -------------------------------------------------
 ATTR = re.compile(r"^(.*?)\s*(\([^()]{3,120}\)\.?)\s*$", re.S)   # group 2 keeps his brackets and full stop exactly
@@ -213,3 +214,145 @@ import re as _re
 topics = sorted(({"t": t, "n": len(_re.findall(r"(?<!\w)" + _re.escape(t) + r"(?!\w)", alltext))} for t in TOPICS), key=lambda x: -x["n"])
 json.dump(topics, open(f"{ROOT}/data/topics.json", "w"), ensure_ascii=False)
 print("topics:", [(x["t"], x["n"]) for x in topics])
+
+# ---- people Tin quotes (philosophers, writers, manga/comics, film) ----
+# label shown on the home chips, query used by read.html?q=
+PEOPLE = [
+    # philosophers / thinkers
+    ("Friedrich Nietzsche", "Nietzsche", "philo"),
+    ("Lão Tử", "Lão Tử", "philo"),
+    ("Khổng Tử", "Khổng Tử", "philo"),
+    ("Trang Tử", "Trang Tử", "philo"),
+    ("Socrates", "Socrates", "philo"),
+    ("Plato", "Plato", "philo"),
+    ("Aristotle", "Aristotle", "philo"),
+    ("Immanuel Kant", "Kant", "philo"),
+    ("Alfred Adler", "Adler", "philo"),
+    ("Albert Camus", "Camus", "philo"),
+    ("Søren Kierkegaard", "Kierkegaard", "philo"),
+    ("René Descartes", "Descartes", "philo"),
+    ("Jean-Paul Sartre", "Sartre", "philo"),
+    ("Carl Jung", "Jung", "philo"),
+    ("Sigmund Freud", "Freud", "philo"),
+    ("Arthur Schopenhauer", "Schopenhauer", "philo"),
+    ("Marcus Aurelius", "Marcus Aurelius", "philo"),
+    ("Niccolò Machiavelli", "Machiavelli", "philo"),
+    ("Jean-Jacques Rousseau", "Rousseau", "philo"),
+    ("Mặc Tử", "Mặc Tử", "philo"),
+    ("Mạnh Tử", "Mạnh Tử", "philo"),
+    ("Hàn Phi Tử", "Hàn Phi Tử", "philo"),
+    ("Tôn Tử", "Tôn Tử", "philo"),
+    ("Heraclitus", "Heraclitus", "philo"),
+    ("Blaise Pascal", "Pascal", "philo"),
+    ("William James", "William James", "philo"),
+    ("Rumi", "Rumi", "philo"),
+    ("Abraham Kaplan", "Abraham Kaplan", "philo"),
+    ("John Rawls", "John Rawl", "philo"),
+    ("Friedrich Hayek", "Hayek", "philo"),
+    ("René Girard", "Girard", "philo"),
+    # writers / poets
+    ("George Orwell", "Orwell", "writer"),
+    ("Nguyễn Du", "Nguyễn Du", "writer"),
+    ("Trịnh Công Sơn", "Trịnh Công Sơn", "writer"),
+    ("Wayne Dyer", "Wayne Dyer", "writer"),
+    ("Yuval Noah Harari", "Harari", "writer"),
+    ("Frank Herbert", "Frank Herbert", "writer"),
+    ("Neil Gaiman", "Gaiman", "writer"),
+    ("Arkady Strugatsky", "Strugatsky", "writer"),
+    ("Orson Scott Card", "Orson Scott Card", "writer"),
+    ("Bạch Cư Dị", "Bạch Cư Dị", "writer"),
+    ("Cổ Long", "Cổ Long", "writer"),
+    ("Kim Dung", "Kim Dung", "writer"),
+    ("Tiêu Đỉnh", "Tiêu Đỉnh", "writer"),
+    ("John Steinbeck", "Steinbeck", "writer"),
+    ("Miguel de Cervantes", "Cervantes", "writer"),
+    ("George Bernard Shaw", "Bernard Shaw", "writer"),
+    ("Osamu Dazai", "Dazai", "writer"),
+    ("Natsume Sōseki", "Natsume", "writer"),
+    ("J.K. Rowling", "Rowling", "writer"),
+    ("Arthur Conan Doyle", "Conan Doyle", "writer"),
+    ("Tố Hữu", "Tố Hữu", "writer"),
+    ("Maxim Gorky", "Gorky", "writer"),
+    ("Ralph Waldo Emerson", "Emerson", "writer"),
+    ("Nassim Nicholas Taleb", "Taleb", "writer"),
+    ("Joseph Conrad", "Conrad", "writer"),
+    ("Nguyễn Công Trứ", "Nguyễn Công Trứ", "writer"),
+    ("Nam Cao", "Nam Cao", "writer"),
+    ("Lỗ Tấn", "Lỗ Tấn", "writer"),
+    ("Nguyễn Trãi", "Nguyễn Trãi", "writer"),
+    ("Nguyễn Nhật Ánh", "Nguyễn Nhật Ánh", "writer"),
+    ("Nguyễn Duy", "Nguyễn Duy", "writer"),
+    ("Bảo Ninh", "Bảo Ninh", "writer"),
+    ("Vũ Đình Liên", "Vũ Đình Liên", "writer"),
+    ("Lý Bạch", "Lý Bạch", "writer"),
+    ("Đỗ Phủ", "Đỗ Phủ", "writer"),
+    ("Antoine de Saint-Exupéry", "Saint Exupéry", "writer"),
+    ("Jorge Luis Borges", "Borges", "writer"),
+    ("William Shakespeare", "Shakespeare", "writer"),
+    ("Isaac Asimov", "Asimov", "writer"),
+    ("Ayn Rand", "Ayn Rand", "writer"),
+    ("Yevgeny Zamyatin", "Zamyatin", "writer"),
+    ("F. Scott Fitzgerald", "Fitzgerald", "writer"),
+    ("Dante Alighieri", "Alighieri", "writer"),
+    ("Edward R. Murrow", "Murrow", "writer"),
+    ("Daniel Boorstin", "Boorstin", "writer"),
+    ("Agatha Christie", "Agatha Christie", "writer"),
+    ("Sakaguchi Ango", "Sakaguchi Ango", "writer"),
+    # manga / comics
+    ("Hajime Isayama", "Isayama", "manga"),
+    ("Ishida Sui", "Ishida Sui", "manga"),
+    ("Rei Hiroe", "Rei Hiroe", "manga"),
+    ("Hidenori Kusaka", "Kusaka", "manga"),
+    ("Hiromu Arakawa", "Arakawa", "manga"),
+    ("Tasuku Karasuma", "Karasuma", "manga"),
+    ("Kenichi Muraeda", "Muraeda", "manga"),
+    ("Mitsuru Adachi", "Adachi", "manga"),
+    ("Alan Moore", "Alan Moore", "manga"),
+    ("Makoto Yukimura", "Yukimura", "manga"),
+    ("Kouta Hirano", "Hirano", "manga"),
+    ("Masashi Kishimoto", "Kishimoto", "manga"),
+    ("Tite Kubo", "Kubo", "manga"),
+    ("Kaiu Shirai", "Kaiu Shirai", "manga"),
+    ("Yūji Kaku", "Kaku Yuuji", "manga"),
+    ("Kei Sanbe", "Sanbe", "manga"),
+    ("Nobuhiro Watsuki", "Watsuki", "manga"),
+    ("Eiichiro Oda", "One Piece", "manga"),
+    ("Osamu Tezuka", "Tezuka", "manga"),
+    ("Inio Asano", "Asano", "manga"),
+    ("Tsugumi Ohba", "Ohba", "manga"),
+    ("ONE", "mob psycho", "manga"),
+    ("Naoki Urasawa", "Urasawa", "manga"),
+    ("Kōhei Horikoshi", "Horikoshi", "manga"),
+    ("Bill Watterson", "Watterson", "manga"),
+    ("Ryoko Kui", "Ryoko Kui", "manga"),
+    ("Hideo Matsumoto", "Homunculus", "manga"),
+    # painters / film
+    ("Pablo Picasso", "Picasso", "film"),
+    ("Hayao Miyazaki", "Miyazaki", "film"),
+    ("Akira Kurosawa", "Kurosawa", "film"),
+    ("Summer war", "Summer war", "film"),
+    ("The platform", "The platform", "film"),
+    ("Dark knight", "Dark knight", "film"),
+    ("Serial experiment Lain", "Serial experiment Lain", "film"),
+    ("Little witch academia", "Little witch academia", "film"),
+    ("Life is beautiful", "Life is beautiful", "film"),
+    ("Ikiru", "Ikiru", "film"),
+    ("Hanasaku iroha", "Hanasaku iroha", "film"),
+]
+
+# count in body + source lines (the s-field is where Tin names them)
+people_text = []
+for sec in book["sections"]:
+    for pg in json.load(open(f"{ROOT}/data/{sec['id']}.json"))["pages"]:
+        for b in pg:
+            if b.get("x"): people_text.append(b["x"])
+            if b.get("s"): people_text.append(b["s"])
+people_blob = "\n".join(people_text)
+people = []
+for label, q, g in PEOPLE:
+    n = len(_re.findall(_re.escape(q), people_blob, flags=_re.I))
+    if n:
+        people.append({"t": label, "q": q, "n": n, "g": g})
+people.sort(key=lambda x: (-x["n"], x["t"]))
+json.dump(people, open(f"{ROOT}/data/people.json", "w"), ensure_ascii=False)
+print("people:", [(x["t"], x["n"]) for x in people])

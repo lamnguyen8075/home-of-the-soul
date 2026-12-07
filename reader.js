@@ -12,7 +12,7 @@ const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
 };
-const PDF_URL = "assets/Nhan-Thoai-Nguyen-Hong-Phuc.pdf?v=6";
+const PDF_URL = "assets/Nhan-Thoai-Nguyen-Hong-Phuc.pdf?v=7";
 const DL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
 
 /* ---------- remember where each reader stopped (kept only in their own browser) ---------- */
@@ -37,7 +37,7 @@ function jumpTo(y) {                                    // instant scroll, even 
 let BOOK, PAGES = [], ENTRY_PAGE = {}, current = 0;
 const cache = {};   // section id -> pages
 
-const sectionTitle = (s) => s.id === "open" ? "Mở đầu" : s.id === "end" ? "Cuối sách" : "Phần " + s.label;
+const sectionTitle = (s) => s.id === "open" ? "Mở đầu" : s.id === "end" ? "HẾT" : "Phần " + s.label;
 const entryRange = (e) => !e ? "" : e[0] === e[1] ? `Mục ${e[0]}` : `Mục ${e[0]}–${e[1]}`;
 
 async function loadSection(id) {
@@ -63,9 +63,9 @@ function init() {
   BOOK.sections.forEach((s) => {
     const det = el("details", "toc-sec");
     const first = PAGES.findIndex((p) => p.sec === s);
-    const thumb = `<span class="thumb-ph">${s.label.length < 5 ? s.label : "✦"}</span>`;
+    const thumb = `<span class="thumb-ph">${s.id === "end" ? "☀" : s.label.length < 5 ? s.label : "✦"}</span>`;
     const small = s.id === "end"
-      ? "những dòng Tin viết được"
+      ? "Không có gì mới dưới ánh mặt trời cả"
       : `${s.entries ? entryRange(s.entries) + " · " : ""}${s.pages.length} trang`;
     det.innerHTML = `<summary>${thumb}<span><b>${sectionTitle(s)}</b><small>${small}</small></span></summary>`;
     s.pages.forEach((m, i) => {
@@ -94,17 +94,15 @@ function renderBlock(b) {
   switch (b.t) {
     case "n": return `<h2 class="entry-no" id="e${b.x}"><span>${b.x}</span></h2>`;
     case "q": return `<blockquote class="bq"><p>${esc(b.x)}</p>${b.s ? `<cite>${esc(b.s)}</cite>` : ""}</blockquote>`;
-    case "l": return `<p class="ln${b.x === "HẾT" ? " end-mark" : ""}">${esc(b.x)}</p>`;
+    case "l": return b.x === "Lời cuối" ? "" : `<p class="ln${b.x === "HẾT" ? " end-mark" : ""}">${esc(b.x)}</p>`;
     default:  return `<p>${esc(b.x)}</p>`;
   }
 }
 
 function renderKeep() {
-  return `<aside class="book-keep" aria-label="Lời của gia đình">
+  return `<aside class="book-keep">
     <img class="keep-sun" src="assets/icons/sun.png?v=2" alt="">
-    <p class="keep-said">Tin viết tới đây.</p>
-    <p class="keep-hold">Gia đình giữ những dòng này như một hạt giống. Nhàn Thoại vẫn ở đây, để mọi người còn đọc, còn cười với cách Tin chém gió, và còn mang theo những điều anh ấy đã bắt đầu.</p>
-    <p class="keep-grow">Giá trị của Nhàn Thoại sẽ còn lớn lên.</p>
+    <figure class="keep-photo"><img src="assets/img/portrait-happy.jpg" alt="Tin"></figure>
     <div class="keep-acts">
       <a class="btn btn-primary" href="index.html">Về nhà của Tin</a>
       <button class="btn btn-ghost" type="button" data-keep="random">Mở một trang bất kỳ</button>
@@ -153,9 +151,7 @@ async function htmlForPage(idx) {
   let html = "";
   if (pg.i === 0) {
     const imgs = s.images.map((im) => `<figure class="interlude"><img src="${im.src}" alt="" loading="lazy">${im.cap ? `<figcaption>${esc(im.cap)}</figcaption>` : ""}</figure>`).join("");
-    if (s.id === "end") {
-      html += `<header class="section-open end-open"><p class="eyebrow">những dòng Tin viết được</p><h1>Cuối sách</h1><p class="end-note">Tin viết những dòng này như vẫn đang trò chuyện. Gia đình giữ chúng ở đây, để mọi người còn đọc tiếp.</p><div class="ornament"></div>${imgs}</header>`;
-    } else {
+    if (s.id !== "end") {
       html += `<header class="section-open"><p class="eyebrow">${s.id === "open" ? "" : "Phần"}</p><h1>${s.id === "open" ? "Mở đầu" : s.label}</h1><div class="ornament"></div>${imgs}</header>`;
     }
   } else {

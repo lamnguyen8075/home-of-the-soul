@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500..700&family=Lora:ital,wght@0,400;0,500;1,400&family=Patrick+Hand&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=68">
+  <link rel="stylesheet" href="styles.css?v=69">
   <script>
     // refreshing the home page always starts again from the top (no remembered scroll position, no #section in the address)
     (function () {
@@ -55,7 +55,7 @@
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <p class="eyebrow">Nhà của Tin · 1991 → mãi về sau</p>
+          <p class="eyebrow">Nhà của Tin · 1991 → <span class="ever">mãi về sau</span></p>
           <h1>Những dòng chữ của Tin,<br><span class="grad">cho hành trình phía trước</span></h1>
           <p class="lead">
             Tin yêu sách, học hỏi, khám phá và luôn tò mò về thế giới. Gia đình giữ lại <em>Nhàn Thoại</em> ở đây
@@ -149,7 +149,7 @@
               <div class="hero-cta">
                 <a class="btn btn-primary" href="read.html">Đọc sách</a>
                 <a class="btn btn-light" href="read.html#random">Mở một trang bất kỳ</a>
-                <a class="btn btn-light" href="assets/Nhan-Thoai-Nguyen-Hong-Phuc.pdf?v=6" download="Nhan-Thoai-Nguyen-Hong-Phuc.pdf">
+                <a class="btn btn-light" href="assets/Nhan-Thoai-Nguyen-Hong-Phuc.pdf?v=7" download="Nhan-Thoai-Nguyen-Hong-Phuc.pdf">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Tải bản PDF
                 </a>
               </div>
@@ -292,7 +292,7 @@
         outer: for (const s of book.sections) {
           for (const p of s.pages) {
             if (idx === saved.pg) {
-              const name = s.id === 'open' ? 'Mở đầu' : s.id === 'end' ? 'Cuối sách' : 'Phần ' + s.label;
+              const name = s.id === 'open' ? 'Mở đầu' : s.id === 'end' ? 'HẾT' : 'Phần ' + s.label;
               const e = p.entries ? (p.entries[0] === p.entries[1] ? ' · Mục ' + p.entries[0] : ' · Mục ' + p.entries[0] + '–' + p.entries[1]) : '';
               label = name + e;
               break outer;
